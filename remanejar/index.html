@@ -97,6 +97,15 @@
   td.flagged { box-shadow: inset 0 0 0 2px var(--bad-border); }
   .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin: 8px 0 0; flex-wrap: wrap; }
   .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .week-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12px; padding: 4px 0;
+  }
+  .week-row select {
+    font-family: inherit; font-size: 12px; padding: 3px 4px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  .week-row .wk-label { color: var(--muted); }
   .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid var(--border); }
   @media (max-width: 900px) {
     .layout { flex-direction: column; }
@@ -118,6 +127,9 @@
 
 <div class="layout">
   <div class="panel">
+    <h2>Dia só-delivery por semana</h2>
+    <div id="weekControls"></div>
+
     <h2>Avisos do dia a dia</h2>
     <div id="issuesList"></div>
 
@@ -147,13 +159,25 @@ const GL_MIN = {1:3, 2:3, 4:3, 5:4, 6:4}; // ter/qua/sex=3, sab/dom=4 (seg fecha
 
 let state = null; // state.days[i].roles[name] = role (mutable copy)
 
+const NUM_WEEKS = 7; // 49 dias / 7
+
+function defaultWeekDeliveryIdx() {
+  // posição-no-semana (0=seg...6=dom) do dia só-delivery de cada semana.
+  // Padrão original: sempre quinta (posição 3).
+  return new Array(NUM_WEEKS).fill(3);
+}
+
 function loadState() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('saboreyEscalaEdits') || 'null'); } catch(e) {}
   const base = JSON.parse(JSON.stringify(SCHEDULE_DATA));
+  base.weekDeliveryIdx = defaultWeekDeliveryIdx();
   if (saved && saved.days && saved.days.length === base.days.length) {
     for (let i = 0; i < base.days.length; i++) {
       Object.assign(base.days[i].roles, saved.days[i].roles || {});
+    }
+    if (Array.isArray(saved.weekDeliveryIdx) && saved.weekDeliveryIdx.length === NUM_WEEKS) {
+      base.weekDeliveryIdx = saved.weekDeliveryIdx.slice();
     }
     setStatus('Alterações salvas carregadas do navegador.');
   } else {
@@ -178,8 +202,47 @@ function saveState() {
 function resetState() {
   try { localStorage.removeItem('saboreyEscalaEdits'); } catch(e) {}
   state = JSON.parse(JSON.stringify(SCHEDULE_DATA));
+  state.weekDeliveryIdx = defaultWeekDeliveryIdx();
   setStatus('Escala restaurada ao original.');
   renderAll();
+}
+
+const WEEK_DAY_OPTIONS = [1, 2, 3, 4, 5]; // ter, qua, qui, sex, sáb (seg sempre fechada, dom sempre dia cheio)
+const WEEK_DAY_LABELS = {1: 'Terça', 2: 'Quarta', 3: 'Quinta', 4: 'Sexta', 5: 'Sábado'};
+
+function swapWeekDeliveryDay(weekIdx, newPos) {
+  const oldPos = state.weekDeliveryIdx[weekIdx];
+  if (newPos === oldPos) return;
+  const oldDayIdx = weekIdx * 7 + oldPos;
+  const newDayIdx = weekIdx * 7 + newPos;
+  const oldRoles = state.days[oldDayIdx].roles;
+  state.days[oldDayIdx].roles = state.days[newDayIdx].roles;
+  state.days[newDayIdx].roles = oldRoles;
+  state.weekDeliveryIdx[weekIdx] = newPos;
+}
+
+function renderWeekControls() {
+  const box = document.getElementById('weekControls');
+  let html = '';
+  for (let w = 0; w < NUM_WEEKS; w++) {
+    const monDate = state.days[w * 7].date;
+    const sunDate = state.days[w * 7 + 6].date;
+    const current = state.weekDeliveryIdx[w];
+    let opts = '';
+    WEEK_DAY_OPTIONS.forEach(pos => {
+      opts += `<option value="${pos}" ${pos === current ? 'selected' : ''}>${WEEK_DAY_LABELS[pos]}</option>`;
+    });
+    html += `<div class="week-row"><span class="wk-label">${monDate}–${sunDate}</span><select class="week-select" data-week="${w}">${opts}</select></div>`;
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('select.week-select').forEach(sel => {
+    sel.addEventListener('change', e => {
+      const weekIdx = +e.target.dataset.week;
+      const newPos = +e.target.value;
+      swapWeekDeliveryDay(weekIdx, newPos);
+      renderAll();
+    });
+  });
 }
 
 let downloadsCap = null;
@@ -364,6 +427,7 @@ function renderGrid() {
 }
 
 function renderAll() {
+  renderWeekControls();
   renderGrid();
   renderIssues();
   renderTotals();
