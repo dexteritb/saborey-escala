@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saborey — Remanejar Escala</title>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --card: #ffffff;
+    --border: #dfe3e8;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #2f5b7c;
+    --accent-dark: #1f3e54;
+    --folga: #f2dcdb;
+    --work: #e2efda;
+    --closed: #d9d9d9;
+    --warn-bg: #fff3cd;
+    --warn-border: #e8b931;
+    --bad-bg: #fde2e1;
+    --bad-border: #d9534f;
+    --ok: #2e7d32;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 16px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .toolbar {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    margin-bottom: 14px;
+  }
+  button {
+    font-family: inherit; font-size: 13px; padding: 7px 12px;
+    border-radius: 6px; border: 1px solid var(--border); background: var(--card);
+    cursor: pointer; color: var(--text);
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent-dark); }
+  button:hover { filter: brightness(0.97); }
+  .status-pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--border); color: var(--muted);
+  }
+  .layout { display: flex; gap: 16px; align-items: flex-start; }
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; flex-shrink: 0; width: 260px; position: sticky; top: 16px;
+    max-height: calc(100vh - 32px); overflow: auto;
+  }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .panel h3 { font-size: 12px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .issue {
+    font-size: 12px; padding: 6px 8px; border-radius: 6px; margin-bottom: 6px;
+    background: var(--bad-bg); border: 1px solid var(--bad-border);
+    cursor: pointer;
+  }
+  .issue.warn { background: var(--warn-bg); border-color: var(--warn-border); }
+  .no-issues { font-size: 12px; color: var(--ok); }
+  .totals-table { width: 100%; font-size: 12px; border-collapse: collapse; }
+  .totals-table th, .totals-table td { padding: 3px 4px; text-align: left; border-bottom: 1px solid #eee; }
+  .totals-table td.num { text-align: center; }
+  .totals-table tr.off14 td.num.folga { color: var(--bad-border); font-weight: bold; }
+  .grid-wrap {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    overflow: auto; max-height: calc(100vh - 32px); flex: 1;
+  }
+  table.grid { border-collapse: collapse; font-size: 11.5px; width: max-content; }
+  table.grid th, table.grid td {
+    border: 1px solid var(--border); padding: 0; white-space: nowrap;
+  }
+  table.grid thead th {
+    background: var(--accent); color: #fff; padding: 6px 8px; position: sticky; top: 0; z-index: 3;
+    font-weight: normal;
+  }
+  table.grid thead th.corner { z-index: 4; left: 0; position: sticky; background: var(--accent-dark); }
+  table.grid tbody th {
+    position: sticky; left: 0; background: #eef1f5; z-index: 2; text-align: left;
+    padding: 6px 8px; font-weight: normal; min-width: 150px;
+  }
+  table.grid tbody th .wd { color: var(--muted); font-size: 10.5px; }
+  table.grid tbody th.closed-row { background: var(--closed); }
+  table.grid tbody th.special-row { background: #fff2cc; }
+  select.cell {
+    border: none; background: transparent; font-family: inherit; font-size: 11px;
+    padding: 6px 4px; width: 100%; cursor: pointer; color: var(--text);
+  }
+  select.cell:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+  td.Folga select { background: var(--folga); }
+  td.work select { background: var(--work); }
+  td.closed-cell { background: var(--closed); }
+  td.flagged { box-shadow: inset 0 0 0 2px var(--bad-border); }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin: 8px 0 0; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid var(--border); }
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    .panel { width: 100%; position: static; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Saborey — Remanejar Escala</h1>
+<div class="sub">Opção 2 · 14/12/2026 a 31/01/2027 · segunda fechada, quinta delivery-only · clique numa célula pra trocar a função da pessoa naquele dia</div>
+
+<div class="toolbar">
+  <button class="primary" id="btnSave">Salvar alterações no navegador</button>
+  <button id="btnReset">Restaurar escala original</button>
+  <button id="btnExport">Exportar CSV</button>
+  <span class="status-pill" id="statusPill">—</span>
+</div>
+
+<div class="layout">
+  <div class="panel">
+    <h2>Avisos do dia a dia</h2>
+    <div id="issuesList"></div>
+
+    <h3>Total de folgas no período (esperado: 14)</h3>
+    <table class="totals-table" id="totalsTable"></table>
+
+    <div class="legend">
+      <span><span class="sw" style="background:var(--work)"></span> trabalhando</span>
+      <span><span class="sw" style="background:var(--folga)"></span> folga</span>
+      <span><span class="sw" style="background:var(--closed)"></span> fechado</span>
+      <span><span class="sw" style="background:#fff2cc"></span> feriado reforçado</span>
+    </div>
+  </div>
+
+  <div class="grid-wrap">
+    <table class="grid" id="gridTable"></table>
+  </div>
+</div>
+
+<script>
+const SCHEDULE_DATA = {"names": ["Anne", "Nayane", "Edineia", "Vitória", "Eduarda", "Roseli", "Diuly", "Maria", "Rosane", "Andréia", "Noelene", "Juliana", "Mickaele", "Janiele", "Vânia"], "fixedFunc": {"Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Eduarda": "Caixa"}, "glNames": ["Anne", "Nayane", "Edineia", "Vitória"], "days": [{"date": "14/12/2026", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "15/12/2026", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Folga", "Nayane": "Suco (apoio)", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Folga", "Mickaele": "Delivery", "Janiele": "Folga", "Vânia": "Chapa"}}, {"date": "16/12/2026", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Delivery (apoio)", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Folga", "Rosane": "Caldo (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "17/12/2026", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Caixa (apoio)", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Folga", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "18/12/2026", "weekday": "Sexta", "effWeekday": 4, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Folga", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "19/12/2026", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "20/12/2026", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "21/12/2026", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "22/12/2026", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "23/12/2026", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Suco (apoio)", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Delivery (apoio)", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "24/12/2026", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Folga", "Nayane": "Garçonete", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Folga", "Rosane": "Caldo (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "25/12/2026", "weekday": "Sexta", "effWeekday": 6, "special": true, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "26/12/2026", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Folga", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "27/12/2026", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "28/12/2026", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "29/12/2026", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Folga", "Vitória": "Caixa (apoio)", "Eduarda": "Folga", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Folga", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "30/12/2026", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Delivery (apoio)", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "31/12/2026", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Suco (apoio)", "Vitória": "Folga", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "01/01/2027", "weekday": "Sexta", "effWeekday": 6, "special": true, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "02/01/2027", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Folga", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Folga", "Vânia": "Chapa"}}, {"date": "03/01/2027", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "04/01/2027", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "05/01/2027", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Folga", "Rosane": "Caldo (apoio)", "Andréia": "Pratos", "Noelene": "Folga", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Folga", "Vânia": "Chapa"}}, {"date": "06/01/2027", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Delivery (apoio)", "Edineia": "Caixa (apoio)", "Vitória": "Garçonete", "Eduarda": "Folga", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "07/01/2027", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "08/01/2027", "weekday": "Sexta", "effWeekday": 4, "special": false, "roles": {"Anne": "Suco (apoio)", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Folga", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Folga", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "09/01/2027", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Folga", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "10/01/2027", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "11/01/2027", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "12/01/2027", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Folga", "Nayane": "Suco (apoio)", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Folga", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "13/01/2027", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Delivery (apoio)", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Folga", "Rosane": "Caldo (apoio)", "Andréia": "Pratos", "Noelene": "Folga", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "14/01/2027", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Caixa (apoio)", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "15/01/2027", "weekday": "Sexta", "effWeekday": 4, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Folga", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Folga", "Vânia": "Chapa"}}, {"date": "16/01/2027", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "17/01/2027", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "18/01/2027", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "19/01/2027", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "20/01/2027", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Suco (apoio)", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Delivery (apoio)", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "21/01/2027", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Folga", "Nayane": "Garçonete", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Folga", "Rosane": "Caldo (apoio)", "Andréia": "Pratos", "Noelene": "Folga", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "22/01/2027", "weekday": "Sexta", "effWeekday": 4, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Folga", "Edineia": "Caixa (apoio)", "Vitória": "Garçonete", "Eduarda": "Folga", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Folga", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "23/01/2027", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Folga", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Folga", "Vânia": "Chapa"}}, {"date": "24/01/2027", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "25/01/2027", "weekday": "Segunda", "effWeekday": 0, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Folga", "Vitória": "Folga", "Eduarda": "Folga", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Folga", "Rosane": "Folga", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga", "Vânia": "Folga"}}, {"date": "26/01/2027", "weekday": "Terça", "effWeekday": 1, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Folga", "Vitória": "Caixa (apoio)", "Eduarda": "Folga", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Folga", "Mickaele": "Delivery", "Janiele": "Folga", "Vânia": "Chapa"}}, {"date": "27/01/2027", "weekday": "Quarta", "effWeekday": 2, "special": false, "roles": {"Anne": "Delivery (apoio)", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Folga", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Folga", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "28/01/2027", "weekday": "Quinta", "effWeekday": 3, "special": false, "roles": {"Anne": "Folga", "Nayane": "Folga", "Edineia": "Suco (apoio)", "Vitória": "Folga", "Eduarda": "Caixa", "Roseli": "Folga", "Diuly": "Folga", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pizza (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "29/01/2027", "weekday": "Sexta", "effWeekday": 4, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Folga", "Rosane": "Caldo (apoio)", "Andréia": "Folga", "Noelene": "Folga", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Folga"}}, {"date": "30/01/2027", "weekday": "Sábado", "effWeekday": 5, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}, {"date": "31/01/2027", "weekday": "Domingo", "effWeekday": 6, "special": false, "roles": {"Anne": "Garçonete", "Nayane": "Garçonete", "Edineia": "Garçonete", "Vitória": "Garçonete", "Eduarda": "Caixa", "Roseli": "Suco", "Diuly": "Pizza", "Maria": "Caldo", "Rosane": "Pratos (apoio)", "Andréia": "Pratos", "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Mickaele": "Delivery", "Janiele": "Chapa", "Vânia": "Chapa"}}]};
+
+const ALL_ROLES = ["Folga","Garçonete","Delivery","Delivery (apoio)","Pratos","Pratos (apoio)",
+  "Chapa","Suco","Suco (apoio)","Pizza","Pizza (apoio)","Caldo","Caldo (apoio)","Caixa","Caixa (apoio)"];
+
+const GL_MIN = {1:3, 2:3, 4:3, 5:4, 6:4}; // ter/qua/sex=3, sab/dom=4 (seg fechado=0, qui delivery-only=3 sem minimo)
+
+let state = null; // state.days[i].roles[name] = role (mutable copy)
+
+function loadState() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('saboreyEscalaEdits') || 'null'); } catch(e) {}
+  const base = JSON.parse(JSON.stringify(SCHEDULE_DATA));
+  if (saved && saved.days && saved.days.length === base.days.length) {
+    for (let i = 0; i < base.days.length; i++) {
+      Object.assign(base.days[i].roles, saved.days[i].roles || {});
+    }
+    setStatus('Alterações salvas carregadas do navegador.');
+  } else {
+    setStatus('Escala original (sem alterações salvas).');
+  }
+  return base;
+}
+
+function setStatus(msg) {
+  document.getElementById('statusPill').textContent = msg;
+}
+
+function saveState() {
+  try {
+    localStorage.setItem('saboreyEscalaEdits', JSON.stringify(state));
+    setStatus('Alterações salvas neste navegador.');
+  } catch(e) {
+    setStatus('Não foi possível salvar (armazenamento indisponível).');
+  }
+}
+
+function resetState() {
+  try { localStorage.removeItem('saboreyEscalaEdits'); } catch(e) {}
+  state = JSON.parse(JSON.stringify(SCHEDULE_DATA));
+  setStatus('Escala restaurada ao original.');
+  renderAll();
+}
+
+let downloadsCap = null;
+(async () => {
+  try {
+    if (window.claude && typeof window.claude.use === 'function') {
+      downloadsCap = await window.claude.use('downloads');
+    }
+  } catch (e) { downloadsCap = null; }
+  if (!downloadsCap) {
+    const btn = document.getElementById('btnExport');
+    if (btn) btn.title = 'Exportação indisponível neste visualizador — abra a página publicada para exportar.';
+  }
+})();
+
+async function exportCSV() {
+  const names = state.names;
+  let lines = ['Data;Dia;' + names.join(';')];
+  state.days.forEach(day => {
+    lines.push([day.date, day.weekday, ...names.map(n => day.roles[n])].join(';'));
+  });
+  const csvText = "﻿" + lines.join('\n');
+  if (!downloadsCap) {
+    setStatus('Exportação indisponível neste visualizador.');
+    return;
+  }
+  try {
+    await downloadsCap.save({filename: 'escala_remanejada.csv', data: csvText});
+    setStatus('CSV exportado.');
+  } catch (err) {
+    if (err && err.code === 'declined') {
+      setStatus('Exportação cancelada.');
+    } else {
+      setStatus('Não foi possível exportar o CSV.');
+    }
+  }
+}
+
+function computeIssues() {
+  const issues = [];
+  const names = state.names;
+  const glNames = state.glNames;
+  const fixedFunc = state.fixedFunc; // {Roseli:"Suco", ...}
+  const funcNeeded = Object.values(fixedFunc); // Suco, Pizza, Caldo, Caixa
+
+  state.days.forEach((day, idx) => {
+    const wd = day.effWeekday;
+    const roles = day.roles;
+    if (wd === 0) return; // segunda fechada: nada a checar
+
+    // Delivery coberto
+    const hasDelivery = names.some(n => roles[n].startsWith('Delivery'));
+    if (!hasDelivery) {
+      issues.push({dayIdx: idx, level: 'bad', msg: `${day.date} (${day.weekday}): ninguém no Delivery`});
+    }
+
+    // minimo garconete: conta quem é do grupo das 4 garçonetes e está no
+    // prédio (não folga, não delivery) — mesmo cobrindo Suco/Caixa (apoio),
+    // conta como presente. Suco/Caixa (apoio) têm exceção: o mínimo pode ser
+    // relaxado só nesses dias específicos, então não gera aviso.
+    const min = GL_MIN[wd];
+    if (min) {
+      const presentes = glNames.filter(n => roles[n] !== 'Folga' && !roles[n].startsWith('Delivery')).length;
+      const temSucoCaixaApoio = glNames.some(n => roles[n] === 'Suco (apoio)' || roles[n] === 'Caixa (apoio)');
+      if (presentes < min && !temSucoCaixaApoio) {
+        issues.push({dayIdx: idx, level: 'warn', msg: `${day.date} (${day.weekday}): só ${presentes} garçonete(s) no prédio, mínimo é ${min}`});
+      }
+    }
+
+    // Pratos coberto
+    const hasPratos = names.some(n => roles[n] === 'Pratos');
+    if (!hasPratos) {
+      issues.push({dayIdx: idx, level: 'bad', msg: `${day.date} (${day.weekday}): ninguém nos Pratos`});
+    }
+
+    // Chapa coberta
+    const hasChapa = names.some(n => roles[n] === 'Chapa');
+    if (!hasChapa) {
+      issues.push({dayIdx: idx, level: 'bad', msg: `${day.date} (${day.weekday}): ninguém na Chapa`});
+    }
+
+    // funções do grupo fixo (Suco/Pizza/Caldo/Caixa) cobertas (principal ou apoio)
+    funcNeeded.forEach(func => {
+      const covered = names.some(n => roles[n] === func || roles[n] === `${func} (apoio)`);
+      if (!covered) {
+        issues.push({dayIdx: idx, level: 'bad', msg: `${day.date} (${day.weekday}): ${func} sem cobertura`});
+      }
+    });
+  });
+
+  return issues;
+}
+
+function computeTotals() {
+  const totals = {};
+  state.names.forEach(n => totals[n] = {folga: 0, trab: 0});
+  state.days.forEach(day => {
+    state.names.forEach(n => {
+      if (day.roles[n] === 'Folga') totals[n].folga++;
+      else totals[n].trab++;
+    });
+  });
+  return totals;
+}
+
+function renderIssues() {
+  const issues = computeIssues();
+  const box = document.getElementById('issuesList');
+  box.innerHTML = '';
+  if (issues.length === 0) {
+    box.innerHTML = '<div class="no-issues">Nenhum problema encontrado ✓</div>';
+    return;
+  }
+  issues.forEach(iss => {
+    const div = document.createElement('div');
+    div.className = 'issue' + (iss.level === 'warn' ? ' warn' : '');
+    div.textContent = iss.msg;
+    div.onclick = () => {
+      const row = document.querySelector(`tr[data-day-idx="${iss.dayIdx}"] th`);
+      if (row) row.scrollIntoView({behavior: 'smooth', block: 'center'});
+    };
+    box.appendChild(div);
+  });
+}
+
+function renderTotals() {
+  const totals = computeTotals();
+  const table = document.getElementById('totalsTable');
+  let html = '<tr><th>Nome</th><th>Trab</th><th>Folga</th></tr>';
+  state.names.forEach(n => {
+    const t = totals[n];
+    const off = t.folga !== 14 ? ' off14' : '';
+    html += `<tr class="${off}"><td>${n}</td><td class="num">${t.trab}</td><td class="num folga">${t.folga}</td></tr>`;
+  });
+  table.innerHTML = html;
+}
+
+function cellClass(role) {
+  if (role === 'Folga') return 'Folga';
+  return 'work';
+}
+
+function renderGrid() {
+  const table = document.getElementById('gridTable');
+  const names = state.names;
+  let thead = '<thead><tr><th class="corner">Dia</th>';
+  names.forEach(n => thead += `<th>${n}</th>`);
+  thead += '</tr></thead>';
+
+  let tbody = '<tbody>';
+  state.days.forEach((day, idx) => {
+    const rowCls = day.effWeekday === 0 ? 'closed-row' : (day.special ? 'special-row' : '');
+    tbody += `<tr data-day-idx="${idx}"><th class="${rowCls}">${day.date}<br><span class="wd">${day.weekday}${day.special ? ' *' : ''}</span></th>`;
+    names.forEach(n => {
+      const role = day.roles[n];
+      if (day.effWeekday === 0) {
+        tbody += `<td class="closed-cell">—</td>`;
+      } else {
+        let opts = '';
+        ALL_ROLES.forEach(r => {
+          opts += `<option value="${r}" ${r === role ? 'selected' : ''}>${r}</option>`;
+        });
+        tbody += `<td class="${cellClass(role)}"><select class="cell" data-day-idx="${idx}" data-name="${n}">${opts}</select></td>`;
+      }
+    });
+    tbody += '</tr>';
+  });
+  tbody += '</tbody>';
+  table.innerHTML = thead + tbody;
+
+  table.querySelectorAll('select.cell').forEach(sel => {
+    sel.addEventListener('change', e => {
+      const dayIdx = +e.target.dataset.dayIdx;
+      const name = e.target.dataset.name;
+      state.days[dayIdx].roles[name] = e.target.value;
+      const td = e.target.closest('td');
+      td.className = cellClass(e.target.value);
+      renderIssues();
+      renderTotals();
+    });
+  });
+}
+
+function renderAll() {
+  renderGrid();
+  renderIssues();
+  renderTotals();
+}
+
+document.getElementById('btnSave').onclick = saveState;
+document.getElementById('btnReset').onclick = () => { if (confirm('Desfazer todas as alterações e voltar à escala original?')) resetState(); };
+document.getElementById('btnExport').onclick = exportCSV;
+
+state = loadState();
+renderAll();
+</script>
+
+</body>
+</html>
