@@ -246,7 +246,39 @@ def _compute_day(d):
                 gl_present.remove(cand)
             roles[cand] = f"{func} (apoio)"
             break
+
+    override = MANUAL_OVERRIDES.get(d.strftime("%d/%m/%Y"))
+    if override:
+        roles.update(override)
     return roles
+
+# Ajustes manuais pedidos explicitamente pelo COPAS por cima do cálculo
+# automático (datas no formato dd/mm/aaaa). Esses ajustes têm prioridade
+# sobre a regra automática — se forem removidos daqui, o sistema volta a
+# calcular normalmente para aquela data/pessoa.
+MANUAL_OVERRIDES = {
+    "15/12/2026": {"Nayane": "Garçonete", "Roseli": "Suco", "Diuly": "Pizza",
+                   "Noelene": "Pratos (apoio)", "Juliana": "Pratos", "Janiele": "Chapa"},
+    "16/12/2026": {"Nayane": "Folga", "Edineia": "Garçonete", "Diuly": "Folga",
+                   "Maria": "Caldo", "Rosane": "Suco (apoio)", "Noelene": "Pizza (apoio)",
+                   "Mickaele": "Delivery", "Vânia": "Folga"},
+    "17/12/2026": {"Anne": "Suco", "Nayane": "Delivery (apoio)", "Eduarda": "Caldo",
+                   "Roseli": "Folga", "Maria": "Folga", "Noelene": "Pratos (apoio)",
+                   "Juliana": "Folga", "Mickaele": "Folga", "Janiele": "Folga"},
+    "18/12/2026": {"Edineia": "Caixa", "Eduarda": "Folga", "Andréia": "Pratos",
+                   "Noelene": "Folga", "Vânia": "Chapa"},
+    "19/12/2026": {"Andréia": "Folga"},
+    "24/12/2026": {"Eduarda": "Caixa"},
+    "29/12/2026": {"Vitória": "Caixa (apoio)", "Eduarda": "Folga"},
+    "31/12/2026": {"Eduarda": "Caixa"},
+    "06/01/2027": {"Edineia": "Caixa (apoio)", "Eduarda": "Folga"},
+    "07/01/2027": {"Eduarda": "Caixa"},
+    "14/01/2027": {"Anne": "Caixa (apoio)"},
+    "21/01/2027": {"Eduarda": "Caixa"},
+    "22/01/2027": {"Edineia": "Caixa (apoio)", "Eduarda": "Folga"},
+    "26/01/2027": {"Vitória": "Caixa (apoio)", "Eduarda": "Folga"},
+    "28/01/2027": {"Eduarda": "Caixa"},
+}
 
 def role_for(name, d):
     if d not in _day_cache:
