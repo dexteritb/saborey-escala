@@ -36,8 +36,8 @@ CAND_JULIANA = [1, 4]  # Tue, Fri — a Juliana nunca folga sábado nem segunda
 # Segunda fechada é automática e universal (ninguém trabalha) — não entra em
 # nenhum rodízio de "dia extra", só o dia-base de todo mundo. O dia extra
 # individual de cada um do grupo fixo gira entre terça/quarta/quinta/sexta.
-FIXED_POOL_NONCOZ = [1, 2, 3, 4]  # Tue, Wed, Thu, Fri — Roseli (Suco) e Eduarda (Caixa)
-FIXED_OFFSET_NONCOZ = {"Roseli": 0, "Eduarda": 2}  # offsets sempre diferentes entre si
+FIXED_POOL_NONCOZ = [1, 2, 3, 4]  # Tue, Wed, Thu, Fri — Roseli (Suco)
+FIXED_OFFSET_NONCOZ = {"Roseli": 0}
 FIXED_POOL_COZ = [1, 2, 3, 4]     # Tue, Wed, Thu, Fri — Diuly (Pizza) e Maria (Caldo)
 FIXED_OFFSET_COZ = {"Diuly": 0, "Maria": 1}
 
@@ -107,6 +107,15 @@ def _base_role(name, d):
     """Função de cada um antes de aplicar os apoios dinâmicos do grupo fixo."""
     wd = effective_weekday(d)  # 0=Mon .. 6=Sun (com ajuste de feriado aplicado)
     w = week_index(d)
+
+    if name == "Eduarda":
+        # Caixa não é necessária no dia só-delivery (sem atendimento de mesa,
+        # ninguém paga no caixa) — por isso o 2º dia de folga da Eduarda é
+        # FIXO na quinta (não rotativo como os outros 3 do grupo fixo): não
+        # faz sentido ela trabalhar Caixa num dia em que a função não existe.
+        if wd == 0 or wd == 3:
+            return "Folga"
+        return "Caixa"
 
     if name in FIXED_NAMES:
         rest_day = fixed_rest_day(name, w)
@@ -205,7 +214,14 @@ def _compute_day(d):
     if wd == 0:  # segunda fechada 100%: ninguém precisa de apoio
         return roles
 
-    needs = [FIXED_FUNC[name] for name in FIXED_NAMES if roles[name] == "Folga"]
+    needs = []
+    for name in FIXED_NAMES:
+        if roles[name] != "Folga":
+            continue
+        func = FIXED_FUNC[name]
+        if func == "Caixa" and wd == 3:
+            continue  # quinta (delivery-only): caixa não existe nesse dia, não precisa de apoio
+        needs.append(func)
     gl_present = [n for n in GL if roles[n] != "Folga" and not roles[n].startswith("Delivery")]
     min_gl = GL_MIN_PRESENTE.get(wd, 0)
 
@@ -262,14 +278,14 @@ ws["A2"] = ("Terça/Quarta/Sex/Sáb completos. Segunda 100% fechada (ninguém tr
             "fixo do sistema, necessária pra nunca faltar garçonete). Domingo reforçado (todo mundo). Todos em "
             "5x2 real: 1 folga fixa na segunda (automática, pra todo mundo) + 1 dia extra individual rotativo "
             "(nunca sempre o mesmo dia, exceto a Mickaele). Mínimo 3 garçonetes ter/qua/sex, 4 sáb/dom (exceto "
-            "nos dias de apoio ao Suco/Caixa — ver abaixo). Pratos: Juliana e Andréia são as principais (nunca "
-            "as duas de folga/fora no mesmo dia). Grupo Suco/Pizza/Caldo/Caixa: dia extra gira entre ter/qua/qui/"
-            "sex; quando alguém desse grupo folga, o apoio cobre a função dela naquele dia. Pizza/Caldo: apoio "
-            "por Rosane/Noelene. Suco: apoio restrito a Anne, Eduarda e Roseli (dezembro) + Nayane (a partir de "
-            "jan/2027); Caixa: apoio restrito a Eduarda e Edineia; em poucos dias específicos (a maioria quintas, "
-            "quando ninguém tem atendimento de mesa real e o mínimo de garçonete é relaxado), quando ninguém da "
-            "lista restrita está disponível, outra garçonete cobre como último recurso — isso aconteceu em 6 "
-            "dias no período todo (ver linha de rodapé com as datas exatas).")
+            "nos dias de apoio ao Suco — ver abaixo). Pratos: Juliana e Andréia são as principais (nunca as duas "
+            "de folga/fora no mesmo dia). Grupo Suco/Pizza/Caldo: dia extra gira entre ter/qua/qui/sex; quando "
+            "alguém desse grupo folga, o apoio cobre a função dela naquele dia. Pizza/Caldo: apoio por "
+            "Rosane/Noelene. Suco: apoio restrito a Anne, Eduarda e Roseli (dezembro) + Nayane (a partir de "
+            "jan/2027); quando ninguém da lista restrita está disponível, outra garçonete cobre como último "
+            "recurso (3 dias no período — ver linha de rodapé). Caixa: só a Eduarda, sem rotação — ela folga "
+            "fixo na segunda e na quinta (dia delivery-only, onde não existe Caixa) e trabalha os outros 5 dias, "
+            "nunca precisando de apoio.")
 ws["A2"].font = note_font
 ws.merge_cells(f"A2:{last_col}2")
 
@@ -351,11 +367,11 @@ ws.merge_cells(f"A{note_row2}:{last_col}{note_row2}")
 
 note_row3 = note_row2 + 1
 ws.cell(row=note_row3, column=1,
-        value=("* Suco/Caixa fora da lista restrita (último recurso, pessoa cobrindo indicada entre parênteses): "
-               "17/12 Caixa-Anne, 29/12 Caixa-Vitória, 31/12 Suco-Edineia, 14/01 Caixa-Anne, 26/01 Caixa-Vitória, "
-               "28/01 Suco-Edineia. As 4 primeiras/últimas são quintas (delivery-only, sem atendimento de mesa); "
-               "29/12 e 26/01 são terças normais onde a rotação da garçonete-apoio coincidiu com a folga da "
-               "pessoa da lista restrita — avise se preferir resolver essas 2 datas de outro jeito.")).font = note_font
+        value=("* Suco fora da lista restrita (último recurso, pessoa cobrindo indicada): 15/12-Nayane, "
+               "31/12-Edineia, 28/01-Edineia — dias em que a Roseli e o resto da lista restrita de Suco "
+               "folgam no mesmo dia; outra garçonete cobre como último recurso. Caixa não tem mais exceções: "
+               "a Eduarda agora folga sempre e só na quinta (dia delivery-only, sem Caixa) além da segunda, "
+               "nunca rotaciona, então nunca precisa de apoio.")).font = note_font
 ws.merge_cells(f"A{note_row3}:{last_col}{note_row3}")
 
 widths = [12, 10] + [11] * len(ALL_NAMES) + [14]
