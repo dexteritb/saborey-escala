@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saborey — Copiar alterações salvas</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; margin: 16px; color: #1f2430; }
+  h1 { font-size: 18px; }
+  p { font-size: 14px; color: #444; }
+  textarea {
+    width: 100%; height: 50vh; font-family: monospace; font-size: 11px;
+    box-sizing: border-box; padding: 8px;
+  }
+  button {
+    font-size: 15px; padding: 10px 16px; margin: 8px 8px 8px 0; border-radius: 6px;
+    border: 1px solid #ccc; background: #2f5b7c; color: #fff; cursor: pointer;
+  }
+  .status { font-size: 13px; color: #2e7d32; margin-left: 8px; }
+</style>
+</head>
+<body>
+<h1>Saborey — alterações salvas neste navegador</h1>
+<p>Esse texto abaixo é o que está salvo neste navegador/aparelho. Copie tudo e mande pra mim (toque e segure dentro da caixa, "Selecionar tudo", depois "Copiar").</p>
+<button id="btnCopy">Copiar tudo</button>
+<span class="status" id="status"></span>
+<textarea id="out" readonly></textarea>
+<script>
+  const out = document.getElementById('out');
+  let raw = null;
+  try { raw = localStorage.getItem('saboreyEscalaEdits'); } catch (e) {}
+  if (!raw) {
+    out.value = 'Nada encontrado neste navegador (chave "saboreyEscalaEdits" vazia ou inexistente).';
+  } else {
+    out.value = raw;
+  }
+  document.getElementById('btnCopy').onclick = async () => {
+    try {
+      out.select();
+      out.setSelectionRange(0, out.value.length);
+      await navigator.clipboard.writeText(out.value);
+      document.getElementById('status').textContent = 'Copiado!';
+    } catch (e) {
+      document.getElementById('status').textContent = 'Toque e segure no texto pra copiar manualmente.';
+    }
+  };
+</script>
+</body>
+</html>
