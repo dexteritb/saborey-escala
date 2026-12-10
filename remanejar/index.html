@@ -190,20 +190,79 @@ function setStatus(msg) {
   document.getElementById('statusPill').textContent = msg;
 }
 
-function saveState() {
+// Armazenamento compartilhado (via capacidade "db" do Claude): funciona só
+// no link do artifact (claude.ai), não numa cópia estática como o GitHub
+// Pages — lá, window.claude não existe e cai automaticamente no
+// localStorage (só deste navegador) como antes.
+let dbCap = null;
+let dbDoc = null;
+
+function applyRemoteSnapshot(data) {
+  if (!state || !data) return;
+  if (Array.isArray(data.days) && data.days.length === state.days.length) {
+    for (let i = 0; i < state.days.length; i++) {
+      if (data.days[i] && data.days[i].roles) {
+        Object.assign(state.days[i].roles, data.days[i].roles);
+      }
+    }
+  }
+  if (Array.isArray(data.weekDeliveryIdx) && data.weekDeliveryIdx.length === NUM_WEEKS) {
+    state.weekDeliveryIdx = data.weekDeliveryIdx.slice();
+  }
+}
+
+async function initDb() {
+  try {
+    if (window.claude && typeof window.claude.use === 'function') {
+      dbCap = await window.claude.use('db');
+    }
+  } catch (e) { dbCap = null; }
+  if (!dbCap) return;
+  try {
+    dbDoc = dbCap.collection('escala').doc('current');
+    const snap = await dbDoc.get();
+    if (snap.exists) {
+      applyRemoteSnapshot(snap.data());
+      renderAll();
+      setStatus('Carregado do armazenamento compartilhado.');
+    }
+    dbDoc.onSnapshot(s => {
+      if (!s.exists) return;
+      applyRemoteSnapshot(s.data());
+      renderAll();
+      setStatus('Atualizado — outro aparelho salvou alterações.');
+    });
+  } catch (e) {
+    dbDoc = null;
+  }
+}
+
+async function saveState() {
   try {
     localStorage.setItem('saboreyEscalaEdits', JSON.stringify(state));
-    setStatus('Alterações salvas neste navegador.');
-  } catch(e) {
-    setStatus('Não foi possível salvar (armazenamento indisponível).');
+  } catch(e) {}
+  if (dbCap && dbDoc) {
+    try {
+      await dbDoc.set({
+        days: state.days.map(d => ({date: d.date, roles: d.roles})),
+        weekDeliveryIdx: state.weekDeliveryIdx,
+        updatedAt: Date.now(),
+      });
+      setStatus('Salvo e compartilhado — aparece em qualquer aparelho.');
+      return;
+    } catch (e) {
+      setStatus('Salvo só neste navegador (não deu pra compartilhar agora).');
+      return;
+    }
   }
+  setStatus('Alterações salvas neste navegador (armazenamento compartilhado indisponível aqui).');
 }
 
 function resetState() {
   try { localStorage.removeItem('saboreyEscalaEdits'); } catch(e) {}
   state = JSON.parse(JSON.stringify(SCHEDULE_DATA));
   state.weekDeliveryIdx = defaultWeekDeliveryIdx();
-  setStatus('Escala restaurada ao original.');
+  setStatus('Escala restaurada ao original (clique em Salvar pra também limpar o compartilhado).');
   renderAll();
 }
 
@@ -447,6 +506,7 @@ document.getElementById('btnExport').onclick = exportCSV;
 
 state = loadState();
 renderAll();
+initDb();
 </script>
 
 </body>
