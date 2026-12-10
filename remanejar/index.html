@@ -190,12 +190,15 @@ function setStatus(msg) {
   document.getElementById('statusPill').textContent = msg;
 }
 
-// Armazenamento compartilhado (via capacidade "db" do Claude): funciona só
-// no link do artifact (claude.ai), não numa cópia estática como o GitHub
-// Pages — lá, window.claude não existe e cai automaticamente no
-// localStorage (só deste navegador) como antes.
+// Armazenamento compartilhado. Duas formas, nenhuma delas disponível no
+// GitHub Pages puro (página estática sem servidor):
+//  1) capacidade "db" do Claude — só existe no link do artifact (claude.ai).
+//  2) API própria em /api/escala — só existe quando esta página está
+//     publicada na Vercel (ver api/escala.js). Se nenhuma das duas
+//     funcionar, cai automaticamente no localStorage (só deste navegador).
 let dbCap = null;
 let dbDoc = null;
+let apiMode = false;
 
 function applyRemoteSnapshot(data) {
   if (!state || !data) return;
@@ -217,24 +220,50 @@ async function initDb() {
       dbCap = await window.claude.use('db');
     }
   } catch (e) { dbCap = null; }
-  if (!dbCap) return;
-  try {
-    dbDoc = dbCap.collection('escala').doc('current');
-    const snap = await dbDoc.get();
-    if (snap.exists) {
-      applyRemoteSnapshot(snap.data());
-      renderAll();
-      setStatus('Carregado do armazenamento compartilhado.');
+  if (dbCap) {
+    try {
+      dbDoc = dbCap.collection('escala').doc('current');
+      const snap = await dbDoc.get();
+      if (snap.exists) {
+        applyRemoteSnapshot(snap.data());
+        renderAll();
+        setStatus('Carregado do armazenamento compartilhado.');
+      }
+      dbDoc.onSnapshot(s => {
+        if (!s.exists) return;
+        applyRemoteSnapshot(s.data());
+        renderAll();
+        setStatus('Atualizado — outro aparelho salvou alterações.');
+      });
+      return;
+    } catch (e) {
+      dbDoc = null;
     }
-    dbDoc.onSnapshot(s => {
-      if (!s.exists) return;
-      applyRemoteSnapshot(s.data());
-      renderAll();
-      setStatus('Atualizado — outro aparelho salvou alterações.');
-    });
-  } catch (e) {
-    dbDoc = null;
   }
+  // Sem capacidade "db" (fora do artifact) — tenta a API própria da Vercel.
+  // Em qualquer outro lugar (GitHub Pages puro) isso falha silenciosamente
+  // e o app continua no localStorage de sempre.
+  try {
+    const resp = await fetch('/api/escala', { cache: 'no-store' });
+    if (resp.ok) {
+      apiMode = true;
+      const data = await resp.json();
+      if (data) {
+        applyRemoteSnapshot(data);
+        renderAll();
+        setStatus('Carregado do armazenamento compartilhado (Vercel).');
+      }
+      setInterval(async () => {
+        try {
+          const r = await fetch('/api/escala', { cache: 'no-store' });
+          if (r.ok) {
+            const d = await r.json();
+            if (d) { applyRemoteSnapshot(d); renderAll(); }
+          }
+        } catch (e) {}
+      }, 15000);
+    }
+  } catch (e) { apiMode = false; }
 }
 
 async function saveState() {
@@ -254,6 +283,25 @@ async function saveState() {
       setStatus('Salvo só neste navegador (não deu pra compartilhar agora).');
       return;
     }
+  }
+  if (apiMode) {
+    try {
+      const resp = await fetch('/api/escala', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          days: state.days.map(d => ({date: d.date, roles: d.roles})),
+          weekDeliveryIdx: state.weekDeliveryIdx,
+          updatedAt: Date.now(),
+        }),
+      });
+      if (resp.ok) {
+        setStatus('Salvo e compartilhado — aparece em qualquer aparelho.');
+        return;
+      }
+    } catch (e) {}
+    setStatus('Salvo só neste navegador (não deu pra compartilhar agora).');
+    return;
   }
   setStatus('Alterações salvas neste navegador (armazenamento compartilhado indisponível aqui).');
 }
